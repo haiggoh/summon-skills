@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.1] — 2026-11-29
+
+### Fixed — tool-output triggers now fire when the output appears. 0.4.0 checked output only on tool calls 10, 20, 30…, so a failing test run on any other call was never seen; the limit is now a 10-call cooldown after a trigger, so the first match fires at once.
+
+- Among several output matches, the **rarer** skill now wins (0.4.0 picked the most habitual one, the opposite of the familiarity ranking).
+- `on_command` triggers (e.g. `git commit` → verification) match only at command position, so `echo '…git commit…'` or `grep 'git push'` no longer fire them.
+- Found by dogfooding the installed 0.4.0 on real state; each fix has a test that failed first, and the ranking fix has a mutation check.
+
 ## [0.4.0] — 2026-11-28
 
 ### Added — tool-output and command triggers
