@@ -958,9 +958,8 @@ def _posttool(sid, result, tmp_path, tp=None):
 
 def test_failing_tests_output_suggests_debugging(home, tmp_path, monkeypatch):
     monkeypatch.setattr(ss, "session_dir", lambda: tmp_path / "sessions")
-    out = ""
-    for _ in range(10):   # rate gate: eligible only on call 10
-        out = _posttool("t8a", ".....\n3 failed, 12 passed in 2.1s\n", tmp_path)
+    # 0.4.1: the FIRST matching call triggers (0.4.0 waited for call 10, 20, ... -> nearly inert)
+    out = _posttool("t8a", ".....\n3 failed, 12 passed in 2.1s\n", tmp_path)
     assert "systematic-debugging" in out, out
     assert "PostToolUse" in out
     assert "permissionDecision" not in out and "decision" not in out
@@ -1023,3 +1022,45 @@ def test_posttool_never_blocks_and_fails_open(home, tmp_path, capsys):
     assert ss.run_hook("posttool", io.StringIO("garbage{{{")) == 0
     assert capsys.readouterr().out == ""
     assert ss.hook_posttool("not a dict") == ""
+
+
+# ---------------------------------------------------------------- 0.4.1 fixes (installed-copy dogfood 2026-11-29)
+
+def test_output_trigger_cooldown_is_after_a_trigger_not_before(home, tmp_path, monkeypatch):
+    # a failing run on call 11 must still be seen: the gate is a 10-call COOLDOWN after a trigger
+    home.plugin("p", ["a", "b"])
+    home.sync()
+    _routes_file(tmp_path, monkeypatch, [
+        {"id": "oa", "kind": "domain", "match": {"words": ["zzq"]}, "on_output": ["boom"], "skills": ["p:a"]},
+        {"id": "ob", "kind": "domain", "match": {"words": ["zzq"]}, "on_output": ["bang"], "skills": ["p:b"]}])
+    monkeypatch.setattr(ss, "session_dir", lambda: tmp_path / "sessions")
+    assert "p:a" in _posttool("t41a", "boom", tmp_path)                 # call 1 fires
+    quiet = [_posttool("t41a", "bang", tmp_path) for _ in range(9)]      # calls 2-10: cooldown
+    assert all(o == "" for o in quiet), quiet
+    assert "p:b" in _posttool("t41a", "bang", tmp_path)                 # call 11: cooldown over
+
+
+def test_output_trigger_prefers_the_rarer_skill(home, tmp_path, monkeypatch):
+    home.plugin("p", ["habitual", "rare"])
+    home.sync()
+    _routes_file(tmp_path, monkeypatch, [
+        {"id": "oh", "kind": "domain", "match": {"words": ["zzq"]}, "on_output": ["boom"], "skills": ["p:habitual"]},
+        {"id": "or", "kind": "domain", "match": {"words": ["zzq"]}, "on_output": ["boom"], "skills": ["p:rare"]}])
+    monkeypatch.setattr(ss, "session_dir", lambda: tmp_path / "sessions")
+    monkeypatch.setattr(ss, "familiarity_uses", lambda *a, **k: {"p:habitual": 40.0})
+    assert "p:rare" in _posttool("t41b", "boom", tmp_path)
+
+
+@pytest.mark.parametrize("cmd, fires", [
+    ("git commit -m x", True),
+    ("cd repo && git commit -m x", True),
+    ("git add f; git push origin main", True),
+    ("echo '{\"command\": \"git commit -m x\"}' | python3 hook.py", False),
+    ("grep -n 'git push' notes.md", False)])
+def test_on_command_matches_command_position_only(home, tmp_path, monkeypatch, cmd, fires):
+    monkeypatch.setattr(ss, "session_dir", lambda: tmp_path / "sessions")
+    tp = tmp_path / "t.jsonl"
+    _write_transcript(tp, [])
+    out = ss.hook_pretool({"session_id": "t41c-%d" % abs(hash(cmd)), "tool_name": "Bash",
+                           "tool_input": {"command": cmd}, "transcript_path": str(tp), "cwd": str(tmp_path)})
+    assert ("verification-before-completion" in out) == fires, (cmd, out)

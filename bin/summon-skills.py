@@ -1455,7 +1455,8 @@ def _hook_pretool(payload):
             installed = index.get("skills", {})
             for route in routes:
                 rx = route.get("_on_command_re")
-                if rx is None or route["id"] in cfired or not rx.search(cmd):
+                if rx is None or route["id"] in cfired or \
+                        not any(rx.match(seg) for seg in _command_segments(cmd)):
                     continue
                 for skill in route.get("skills", []):
                     info = installed.get(skill) or (
@@ -1587,7 +1588,15 @@ def _emit_context(event, text):
     return json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": text}})
 
 
-OUTPUT_TRIGGER_EVERY_N_CALLS = 10   # <= 1 output-trigger per 10 tool calls
+def _command_segments(cmd):
+    """The commands of a shell line (split on && || ; | newline), each stripped, so an
+    on_command regex matches at COMMAND POSITION only — not text inside an echo or a grep.
+    shortcut: separators inside quotes also split, so a quoted 'x; git commit' can still match;
+    upgrade to shlex-based parsing if that false positive shows up in audit."""
+    return [s.strip() for s in re.split(r"&&|\|\||[;|\n]", cmd or "") if s.strip()]
+
+
+OUTPUT_TRIGGER_EVERY_N_CALLS = 10   # cooldown: <= 1 output-trigger per 10 tool calls
 ON_OUTPUT_SCAN_CHARS = 4000          # on_output scans the first 4000 chars of the result
 
 
@@ -1609,7 +1618,9 @@ def _hook_posttool(payload):
     st["tool_calls"] = calls
     result = _tool_result_text(payload)[:ON_OUTPUT_SCAN_CHARS]
     out = ""
-    if result and calls % OUTPUT_TRIGGER_EVERY_N_CALLS == 0:
+    last = st.get("last_output_call")
+    # a COOLDOWN after a trigger (0.4.1); 0.4.0's `calls % N == 0` only looked at calls N, 2N, ...
+    if result and (last is None or calls - int(last) >= OUTPUT_TRIGGER_EVERY_N_CALLS):
         routes, _ = load_routes()
         index = load_index(stale_ok=True)
         installed = index.get("skills", {})
@@ -1629,10 +1640,11 @@ def _hook_posttool(payload):
                     cands.append((habit_weight(float(uses.get(skill, 0.0))), route["id"], skill))
                     break
         if cands:
-            cands.sort()   # lowest habit weight first: the rare skill wins the slot
+            cands.sort(key=lambda c: -c[0])   # HIGHEST habit weight = rarest skill wins; stable on ties
             _w, rid, skill = cands[0]
             fired[rid] = True
             st["output_fired"] = fired
+            st["last_output_call"] = calls
             out = _emit_context("PostToolUse",
                                 "summon-skills: tool output matched -> %s (%s) -- invoke it if "
                                 "useful; this call was NOT blocked." % (skill, rid))
