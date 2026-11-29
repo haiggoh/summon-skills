@@ -1056,7 +1056,15 @@ def test_output_trigger_prefers_the_rarer_skill(home, tmp_path, monkeypatch):
     ("cd repo && git commit -m x", True),
     ("git add f; git push origin main", True),
     ("echo '{\"command\": \"git commit -m x\"}' | python3 hook.py", False),
-    ("grep -n 'git push' notes.md", False)])
+    ("grep -n 'git push' notes.md", False),
+    ("sudo git push origin main", True),
+    ("GIT_EDITOR=vim git commit -m x", True),
+    ("(git commit -m x; git push)", True),
+    ("./server & git push origin main", True),
+    ("time git push", True),
+    ('grep -rn "id; git push" src/', False),
+    ("echo 'now && git commit'", False),
+    ("echo \"unbalanced; git push", False)])
 def test_on_command_matches_command_position_only(home, tmp_path, monkeypatch, cmd, fires):
     monkeypatch.setattr(ss, "session_dir", lambda: tmp_path / "sessions")
     tp = tmp_path / "t.jsonl"

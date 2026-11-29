@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -1588,12 +1589,34 @@ def _emit_context(event, text):
     return json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": text}})
 
 
+_CMD_WRAPPERS = {"sudo", "env", "time", "nohup", "command", "exec", "nice"}
+_ENV_ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+
+
 def _command_segments(cmd):
-    """The commands of a shell line (split on && || ; | newline), each stripped, so an
-    on_command regex matches at COMMAND POSITION only — not text inside an echo or a grep.
-    shortcut: separators inside quotes also split, so a quoted 'x; git commit' can still match;
-    upgrade to shlex-based parsing if that false positive shows up in audit."""
-    return [s.strip() for s in re.split(r"&&|\|\||[;|\n]", cmd or "") if s.strip()]
+    """The commands of a shell line, each as 'word word …' starting at COMMAND POSITION, so an
+    on_command regex (re.match) never fires on text inside an echo/grep argument. Quote-aware
+    (shlex, shell-operator mode); leading sudo/env/time/nohup/VAR=x words are dropped. A line
+    shlex cannot parse (unbalanced quote — the shell would reject it too) yields no segments."""
+    segs = []
+    for line in (cmd or "").split("\n"):
+        lex = shlex.shlex(line, posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        try:
+            toks = list(lex)
+        except ValueError:
+            return []
+        cur = []
+        for tok in toks + [";"]:
+            if tok and set(tok) <= set(";&|()"):
+                while cur and (cur[0] in _CMD_WRAPPERS or _ENV_ASSIGN.match(cur[0])):
+                    cur.pop(0)
+                if cur:
+                    segs.append(" ".join(cur))
+                cur = []
+            else:
+                cur.append(tok)
+    return segs
 
 
 OUTPUT_TRIGGER_EVERY_N_CALLS = 10   # cooldown: <= 1 output-trigger per 10 tool calls
