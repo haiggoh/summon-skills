@@ -922,6 +922,48 @@ def _visible_mentions(payload, pending):
     return found
 
 
+def _reply_in_flight(payload):
+    """True when no assistant message has COMPLETED since the last prompt. The harness writes a
+    message's text only after its tool calls ran (probed 2026-11-30: 82 of 434 reminders fired
+    over a same-message decline), so a visible answer cannot be proven absent yet. Applies only
+    to a Claude transcript and a payload naming its tool_use_id; anything else returns False —
+    remind as before, never a silently dead barrier. Tail-bounded like _scan_known_file."""
+    tid = payload.get("tool_use_id")
+    tp = (payload.get("transcript_path") or "").strip()
+    if not tid or not tp:
+        return False
+    prompt_seen, current, mids = False, None, []
+    try:
+        size = os.path.getsize(tp)
+        with open(tp, "rb") as fh:
+            if size > SCAN_TAIL_BYTES:
+                fh.seek(size - SCAN_TAIL_BYTES)
+                fh.readline()
+            for raw in fh:
+                try:
+                    rec = json.loads(raw.decode("utf-8", errors="replace"))
+                except ValueError:
+                    continue
+                msg = rec.get("message") if isinstance(rec, dict) else None
+                if not isinstance(msg, dict):
+                    continue
+                content = msg.get("content")
+                blocks = content if isinstance(content, list) else []
+                if rec.get("type") == "user":
+                    if isinstance(content, str) or any(
+                            isinstance(b, dict) and b.get("type") == "text" for b in blocks):
+                        prompt_seen, mids = True, []   # a new prompt: only replies after it count
+                elif rec.get("type") == "assistant":
+                    mid = msg.get("id") or rec.get("uuid") or object()   # id-less: never "current"
+                    if any(isinstance(b, dict) and b.get("type") == "tool_use"
+                           and b.get("id") == tid for b in blocks):
+                        current = mid
+                    mids.append(mid)
+    except OSError:
+        return False
+    return prompt_seen and all(m == current for m in mids)
+
+
 def _loaded_skills_from_transcript(payload):
     """Skill names already invoked via the Skill tool in this session's transcript, counting
     only tool_uses AFTER the last compact_boundary (a compacted-away skill may need the
@@ -1304,6 +1346,11 @@ def _assistant_turns(payload):
 
 
 def _hook_prompt(payload):
+    # A background-task notification is a harness event, not a request: its summary quotes the
+    # command's own description, so route words leak in ("Dispatch a ..."). Skip it before any
+    # barrier/shown state is read or written. Only a prompt that STARTS with the block counts.
+    if (payload.get("prompt") or "").lstrip().startswith("<task-notification>"):
+        return ""
     session_id = payload.get("session_id") or "nosession"
     routes, _ = load_routes()
     if _cwd_is_linked_worktree(payload):
@@ -1473,6 +1520,9 @@ def _hook_pretool(payload):
                             "this call was NOT blocked." % (skill, route["id"]))
                     break
         _save_barrier(session_id, st)
+        return ""
+    if _reply_in_flight(payload):
+        _save_barrier(session_id, st)   # keep this call's state updates; claim no reminder slot
         return ""
     # Remind at most REMINDER_LIMIT times per suggestion batch — claimed ATOMICALLY: two
     # parallel tool calls in one block run two hook processes; a plain read-modify-write of

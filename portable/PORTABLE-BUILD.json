@@ -64,14 +64,14 @@
     }
   ],
   "files": {
-    ".claude-plugin/plugin.json": "2531522db67b372a9ab33d238cb70308927f57e40598e5c112a798e7d90d3f02",
+    ".claude-plugin/plugin.json": "ba74d1ba27566757eeadc49a11b1d48916e67951130ca9a2ed43d6cc8dd6bb36",
     "hooks/hooks.json": "8f77d18fb00e28c587f968ee4bfae70410c9f68bbc332a536960777d9c130380",
     "rules/routes.json": "72f93354a9b06ffeadcd33e24ec9c4bb70039abb16ee19ea1e84854ade943295",
-    "scripts/summon-skills.py": "e66561fff9bf0c1f122c4b1da61d1426b98b652ff3beb3be76f95796183c73ff",
+    "scripts/summon-skills.py": "bb7756bcdcf8be8412f79afc0294c1321f2785f2577d16cc85d2491f5f0c80d9",
     "skills/summon-skills/SKILL.md": "95d1626d2e4495a4acb8ab63a4a811db308a1804e3f976f05236e502852c7110"
   },
   "schema": "haiggoh-portable-build/1",
-  "source_commit": "cf53ed9e6b2fd819151af7e68b3f8e13e381677b",
+  "source_commit": "62133e536a3e2062a7e4553f4ae172bba3525975",
   "source_repo": "haiggoh/summon-skills",
   "transform_version": "1"
 }

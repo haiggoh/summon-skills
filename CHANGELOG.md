@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.2] — 2026-11-30
+
+### Fixed — no suggestions on background-task notifications, and no reminder over a decline the hook cannot see yet.
+
+- A prompt that **starts** with a `<task-notification>` block is a harness event, not a request: the prompt hook now returns nothing and leaves the barrier and shown-set untouched. Its summary quotes the background command's own description, so route words leaked in (`Dispatch a …` → `brief-agents`). A user prompt that merely quotes such a block mid-text is still matched.
+- The PreToolUse reminder barrier now waits until an assistant message has **completed** since the prompt. The harness writes a message's text only after its tool calls ran, so a visible decline in the same message as the tool call was invisible and still got reminded (82 of 434 reminders since 2026-11-21). Applies when the hook payload names its `tool_use_id` in a Claude transcript; anything else keeps the previous behaviour, so the barrier never goes silently dead. Trade-off (user decision): the first reminder arrives one message later, and a reply with a single tool round is not reminded.
+- The short-name decline rule (`brief-agents` clears `brief-agents:brief-agents` when it is the only pending skill with that short name) already worked since 0.2.6; it is now pinned by tests, including the ambiguous case where neither of two same-named skills is cleared.
+- Each change has a test that failed first and a mutation check (skip removed, gate removed, current message counted as completed, uniqueness rule weakened → red).
+
 ## [0.4.1] — 2026-11-29
 
 ### Fixed — tool-output triggers now fire when the output appears. 0.4.0 checked output only on tool calls 10, 20, 30…, so a failing test run on any other call was never seen; the limit is now a 10-call cooldown after a trigger, so the first match fires at once.

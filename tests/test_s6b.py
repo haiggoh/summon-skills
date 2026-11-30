@@ -365,3 +365,134 @@ def test_decline_counts_half_toward_habit(tmp_path):
         json.dumps({"declined": ["waypoints:waypoints"]}), encoding="utf-8")
     ss.refresh_familiarity(budget_s=30.0)
     assert ss.familiarity_uses().get("waypoints:waypoints") == 0.5
+
+
+# ---------------------------------------------------------------- 0.4.2: harness-event prompts, short-name declines
+
+# repro from waypoint summon-skills-still-suggests, with the summary the waypoint elided ("…") taken
+# from the real incident (session 370fc1a5): the background command's OWN description carries the
+# route word ("Dispatch a" -> delegation -> brief-agents)
+TASK_NOTE = ("<task-notification> <task-id>x</task-id> <summary>Background command \"Dispatch a "
+             "free-lane review of the R1 diff\" completed (exit code 0)</summary></task-notification>")
+
+
+def _with_brief_agents(monkeypatch):
+    monkeypatch.setattr(ss, "load_index", lambda *a, **k: {
+        "skills": {"brief-agents:brief-agents": {"invocable": True},
+                   "waypoints:waypoints": {"invocable": True}},
+        "plugins": [], "deps": {}})
+
+
+@pytest.mark.parametrize("prompt", [
+    TASK_NOTE,
+    # planted positive: the wrapped text alone DOES suggest waypoints (see _suggest_waypoints)
+    "\n  <task-notification> <task-id>y</task-id> <summary>remind me to water the plants"
+    "</summary></task-notification>",
+])
+def test_task_notification_prompt_yields_no_suggestion_and_keeps_barrier(tmp_path, monkeypatch, prompt):
+    _with_brief_agents(monkeypatch)
+    _suggest_waypoints(tmp_path)              # a real user prompt left a pending batch
+    barrier_before = ss._load_barrier(SESSION_ID)
+    shown_before = ss.load_shown(SESSION_ID)
+    (ss.session_dir() / (SESSION_ID + ".json")).unlink()   # nothing suppressed as already-shown
+    tp = _write_transcript(tmp_path, [{"type": "user", "message": {"role": "user", "content": prompt}}])
+    out = ss.hook_prompt({"session_id": SESSION_ID, "cwd": str(tmp_path), "prompt": prompt,
+                          "transcript_path": tp})
+    assert out == "", out
+    assert ss._load_barrier(SESSION_ID) == barrier_before   # pending set + batch untouched
+    assert ss.load_shown(SESSION_ID) == set()                # nothing recorded as shown
+    assert barrier_before.get("pending", {}).get("waypoints:waypoints") == "open-items"
+    assert shown_before   # sanity: the real prompt did record its suggestion
+
+
+def test_prompt_quoting_a_task_notification_mid_text_still_suggests(tmp_path):
+    out = ss.hook_prompt({"session_id": SESSION_ID, "cwd": str(tmp_path),
+                          "prompt": "remind me to water the plants; the log showed " + TASK_NOTE,
+                          "transcript_path": ""})
+    assert "waypoints:waypoints" in out, out
+
+
+def _seed_pending(pending):
+    ss._save_barrier(SESSION_ID, {"pending": pending, "reminders": 0, "batch": "b1",
+                                  "declined": [], "deferred": {}}, new_batch=True)
+
+
+def test_short_name_decline_in_transcript_clears_barrier(tmp_path, monkeypatch):
+    _with_brief_agents(monkeypatch)
+    _seed_pending({"brief-agents:brief-agents": "delegation"})
+    tp = _write_transcript(tmp_path, [
+        {"type": "user", "message": {"role": "user", "content": TASK_NOTE}},
+        _assistant_text("💡 summon-skills suggested brief-agents. I'm not loading it: nothing is delegated."),
+    ])
+    out = ss.hook_pretool({"session_id": SESSION_ID, "tool_name": "Bash",
+                           "tool_input": {"command": "ls"}, "transcript_path": tp})
+    assert out == "", out
+    assert "brief-agents:brief-agents" not in ss._load_barrier(SESSION_ID).get("pending", {})
+
+
+def test_ambiguous_short_name_decline_does_not_clear(tmp_path, monkeypatch):
+    _with_brief_agents(monkeypatch)
+    _seed_pending({"brief-agents:brief-agents": "delegation", "other-plugin:brief-agents": "delegation"})
+    tp = _write_transcript(tmp_path, [_assistant_text("not loading brief-agents here")])
+    out = ss.hook_pretool({"session_id": SESSION_ID, "tool_name": "Bash",
+                           "tool_input": {"command": "ls"}, "transcript_path": tp})
+    assert "summon-skills reminder" in out, out   # one short name, two pending skills: no guess
+    # neither is cleared — a matcher that guessed one of the two would still remind about the
+    # other, so the reminder alone cannot prove the ambiguity rule (mutation M2, 2026-11-30)
+    assert set(ss._load_barrier(SESSION_ID)["pending"]) == {
+        "brief-agents:brief-agents", "other-plugin:brief-agents"}
+
+
+# in-flight gate (0.4.2): the harness writes a message's TEXT only after its tool calls ran
+# (probed live 2026-11-30; 82 of 434 reminders since 11-21 fired over a same-message decline),
+# so the barrier reminds only once an assistant message has COMPLETED since the prompt.
+
+def _asst(mid, *blocks):
+    return {"type": "assistant", "message": {"role": "assistant", "id": mid, "content": list(blocks)}}
+
+
+def _tu(tid):
+    return {"type": "tool_use", "id": tid, "name": "Bash", "input": {"command": "ls"}}
+
+
+def _prompt(text="prompt"):
+    return {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": text}]}}
+
+
+def _result(tid):
+    return {"type": "user", "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": tid, "content": "ok"}]}}
+
+
+def _pretool(tp, tid):
+    return ss.hook_pretool({"session_id": SESSION_ID, "tool_name": "Bash", "tool_input": {"command": "ls"},
+                            "transcript_path": tp, "tool_use_id": tid})
+
+
+@pytest.mark.parametrize("records", [
+    [_prompt(), _asst("m1", {"type": "thinking", "thinking": "..."}), _asst("m1", _tu("t1"))],  # call written
+    [_prompt()],                                                                                # not yet
+])
+def test_first_message_of_a_reply_is_in_flight_so_no_reminder(tmp_path, records):
+    _seed_pending({"brief-agents:brief-agents": "delegation"})
+    assert _pretool(_write_transcript(tmp_path, records), "t1") == ""
+    st = ss._load_barrier(SESSION_ID)
+    assert st.get("reminders") == 0 and "brief-agents:brief-agents" in st["pending"]   # no slot spent
+    # a parallel tool call in the same in-flight message stays silent too
+    assert _pretool(_write_transcript(tmp_path, records + [_asst("m1", _tu("t1b"))]), "t1b") == ""
+
+
+def test_completed_message_without_decline_still_reminds(tmp_path):
+    _seed_pending({"brief-agents:brief-agents": "delegation"})
+    recs = [_prompt(), _asst("m1", _tu("t1")), _result("t1"), _asst("m2", _tu("t2"))]
+    out = _pretool(_write_transcript(tmp_path, recs), "t2")
+    assert "summon-skills reminder 1/" in out, out   # the barrier still bites
+
+
+def test_decline_landing_after_its_message_clears_on_next_call(tmp_path):
+    _seed_pending({"brief-agents:brief-agents": "delegation"})
+    recs = [_prompt(), _asst("m1", _tu("t1")), _result("t1"),
+            _asst("m1", {"type": "text", "text": "not loading brief-agents: nothing is delegated"}),
+            _asst("m2", _tu("t2"))]
+    assert _pretool(_write_transcript(tmp_path, recs), "t2") == ""
+    assert "brief-agents:brief-agents" not in ss._load_barrier(SESSION_ID)["pending"]
