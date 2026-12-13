@@ -61,17 +61,82 @@
         "code": true,
         "cowork": true
       }
+    },
+    {
+      "adaptation_class": "mechanical",
+      "evidence_level": "source-inspected",
+      "kind": "script",
+      "notes": "the door wrapper (lib/door kit): hooks route through it with --hook; on a Mac without Python it prints ONE reason and exits 0 instead of crashing the hook",
+      "path": "scripts/ss-door",
+      "surfaces": {
+        "chat": false,
+        "code": true,
+        "cowork": true
+      }
+    },
+    {
+      "adaptation_class": "native-unchanged",
+      "evidence_level": "source-inspected",
+      "kind": "script",
+      "notes": "vendored door kit (run-to-completion); checksums pinned in door-kit.json, drift-gated by door-kit check",
+      "path": "lib/door/door.sh",
+      "surfaces": {
+        "chat": false,
+        "code": true,
+        "cowork": true
+      }
+    },
+    {
+      "adaptation_class": "native-unchanged",
+      "evidence_level": "source-inspected",
+      "kind": "script",
+      "notes": "vendored door kit (run-to-completion): private pinned uv for the interactive route",
+      "path": "lib/door/door-uv.sh",
+      "surfaces": {
+        "chat": false,
+        "code": true,
+        "cowork": true
+      }
+    },
+    {
+      "adaptation_class": "native-unchanged",
+      "evidence_level": "source-inspected",
+      "kind": "data",
+      "notes": "vendored door kit declarative dependency table",
+      "path": "lib/door/needs",
+      "surfaces": {
+        "chat": false,
+        "code": true,
+        "cowork": true
+      }
+    },
+    {
+      "adaptation_class": "native-unchanged",
+      "evidence_level": "source-inspected",
+      "kind": "data",
+      "notes": "vendored kit manifest: sha256 of every kit file",
+      "path": "lib/door/door-kit.json",
+      "surfaces": {
+        "chat": false,
+        "code": true,
+        "cowork": true
+      }
     }
   ],
   "files": {
-    ".claude-plugin/plugin.json": "ba74d1ba27566757eeadc49a11b1d48916e67951130ca9a2ed43d6cc8dd6bb36",
-    "hooks/hooks.json": "8f77d18fb00e28c587f968ee4bfae70410c9f68bbc332a536960777d9c130380",
+    ".claude-plugin/plugin.json": "fd7eeb475087df7feb6b6b6bef33e6c9657a0652d81a0873c52209bf72112990",
+    "hooks/hooks.json": "4f33173b2b8bb5672b03d99850fe7ad9aa914e3ef0e462ef88cdfe431181cc59",
+    "lib/door/door-kit.json": "4e28199634a56e7126c87314324133dcf601b3ccb58949e4977ee6c5d5dc1bce",
+    "lib/door/door-uv.sh": "39f650fd9615b1312ce767b657d6d80596d89dca4919b109967918e47551eeb9",
+    "lib/door/door.sh": "201756023b6f6f489c66aada975f29ab7f9c244fd1d2e8fdaee66285ad076aaf",
+    "lib/door/needs": "474ff562ee1a34a3563f1cc8020903cf79dce4ee19dfd9d6974de531b4cbfafa",
     "rules/routes.json": "72f93354a9b06ffeadcd33e24ec9c4bb70039abb16ee19ea1e84854ade943295",
+    "scripts/ss-door": "26eb2e1bee44af0ce89e0703ca842f3e2e7340a8b4c1c61e68c60d917d73dc09",
     "scripts/summon-skills.py": "bb7756bcdcf8be8412f79afc0294c1321f2785f2577d16cc85d2491f5f0c80d9",
-    "skills/summon-skills/SKILL.md": "95d1626d2e4495a4acb8ab63a4a811db308a1804e3f976f05236e502852c7110"
+    "skills/summon-skills/SKILL.md": "d3c777228a074d26ed051be383b637fe3d702b77ecb0f32dcca75b0633f2fd07"
   },
   "schema": "haiggoh-portable-build/1",
-  "source_commit": "62133e536a3e2062a7e4553f4ae172bba3525975",
+  "source_commit": "bfb86bcceb5c70751b6603952f1bee37785f25f8",
   "source_repo": "haiggoh/summon-skills",
   "transform_version": "1"
 }

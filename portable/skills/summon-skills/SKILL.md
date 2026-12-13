@@ -41,7 +41,9 @@ with the install hint. Installing is their call unless they have already asked f
 
 ## Tuning (CLI)
 
-The script lives at `${CLAUDE_PLUGIN_ROOT}/scripts/summon-skills.py`; run it with `--help` first.
+The script lives at `${CLAUDE_PLUGIN_ROOT}/scripts/summon-skills.py`; reach it through the door so a
+Mac without Python still gets one reason instead of a crash:
+`sh "${CLAUDE_PLUGIN_ROOT}/scripts/ss-door" "${CLAUDE_PLUGIN_ROOT}/scripts/summon-skills.py" --help` first.
 
 | Command | Use |
 |---|---|

@@ -1,0 +1,122 @@
+#!/bin/sh
+# ss-door — door wrapper for summon-skills' Python entry point (lib/door kit; README
+# "Requirements and floor" lists the doors). The real entry stays bin/summon-skills.py;
+# this wrapper adds the floor check in front of it: /bin/sh + bash 3.2 safe, and no
+# python3 without the Command Line Tools (/usr/bin/python3 is then only Apple's
+# installer shim, which must never be executed).
+#
+# Usage:  ss-door [--hook] <entry.py> [args...]
+#   --hook   non-interactive caller (hook): missing Python -> ONE reason once per
+#            session on stdout, exit 0, so the session never breaks.
+#   default  interactive CLI: on a TTY offers the root-free uv fetch ONCE per session;
+#            otherwise ONE reason on stderr, exit 1.
+#   args after <entry.py> are forwarded UNPARSED to the entry (shim contract): the entry
+#   owns the parser, so its --help prints its own usage and a bad flag exits 2 from it.
+# shellcheck shell=sh
+set -u
+
+usage() {
+  cat <<'EOF'
+Usage: ss-door [--hook] <entry.py> [args...]
+
+Door wrapper for summon-skills' Python entry point (lib/door kit).
+  --hook        non-interactive: missing Python -> one reason once per session, exit 0
+  -h, --help    this usage (as first arg); after the entry it is forwarded to the entry
+  <entry.py>    the real Python entry, relative to the repo root or absolute
+  [args...]     forwarded unparsed to the entry
+EOF
+}
+
+SELF=$0
+while [ -L "$SELF" ]; do
+  LINK=$(readlink "$SELF")
+  case $LINK in /*) SELF=$LINK ;; *) SELF=$(dirname "$SELF")/$LINK ;; esac
+done
+ROOT=$(cd "$(dirname "$SELF")/.." && pwd)
+# shellcheck disable=SC1091  # sourced at runtime from the resolved repo root
+. "$ROOT/lib/door/door.sh"
+# shellcheck disable=SC1091  # door_need_uv + DOOR_UV_VERSION for the private-uv route
+. "$ROOT/lib/door/door-uv.sh"
+
+# shellcheck disable=SC2034  # read by the sourced door.sh, not by this file
+DOOR_PROG=summon-skills
+# shellcheck disable=SC2034
+DOOR_INTERACTIVE="summon-skills (run once on a terminal to fetch a private Python, no admin rights)"
+
+MODE=interactive
+case ${1:-} in
+  --hook) MODE=hook; shift ;;
+  -h|--help) usage; exit 0 ;;
+  --*) usage >&2; exit 2 ;;
+esac
+ENTRY=${1:-}
+if [ -z "$ENTRY" ]; then usage >&2; exit 2; fi
+shift
+case $ENTRY in /*) ;; *) ENTRY=$ROOT/$ENTRY ;; esac
+if [ ! -f "$ENTRY" ]; then
+  printf 'ss-door: entry not found: %s\n' "$ENTRY" >&2
+  exit 2
+fi
+
+out=$(door_need_python 3.9 2>&1); rc=$?
+py=
+case $rc in
+  0) py=$out ;;
+  2) printf '%s\n' "$out" >&2; exit 2 ;;  # DOOR_PYTHON set-but-invalid: fail loudly
+  *) reason=$out ;;
+esac
+
+# A private uv-fetched Python from an earlier interactive run is reused without asking
+# again (uv python find never downloads); PATH and CLT Python still win.
+if [ -z "$py" ]; then
+  _ss_uv=${DOOR_HOME:-$HOME/.local/share/door-kit}/uv-$DOOR_UV_VERSION/uv
+  if [ -x "$_ss_uv" ] && _ss_py=$("$_ss_uv" python find 3.9 2>/dev/null); then
+    py=$_ss_py
+  fi
+fi
+
+if [ -z "$py" ] && [ "$MODE" != "hook" ] && door_is_tty; then
+  MARK="${TMPDIR:-/tmp}/door-once-${DOOR_SESSION:-$PPID}/uv-offer"
+  if [ ! -e "$MARK" ]; then
+    printf '%s\n' 'summon-skills: needs Python >= 3.9. Fetch a private Python via uv (~20 MB, no admin rights)? [y/N]' >&2
+    read -r ans || ans=
+    mkdir -p "$(dirname "$MARK")" 2>/dev/null
+    : > "$MARK" 2>/dev/null
+    case $ans in
+      [yY]|[yY][eE][sS])
+        # Only stdout is captured: fd 2 stays the terminal, so door_need_uv's door_is_tty
+        # check still sees a real tty inside $(...) — and on failure its ONE reason goes
+        # straight to the user's stderr.
+        if uv=$(DOOR_ALLOW_INSTALL=1 door_need_uv); then
+          "$uv" python install 3.9 >/dev/null 2>&1 || true
+          # stdout only: a stderr warning from uv must not pollute the python path
+          if py_out=$("$uv" python find 3.9 2>/dev/null); then
+            py=$py_out
+          else
+            # exit here: falling through would stack a second, generic reason on stderr
+            printf '%s\n' "ss-door: uv is installed but 'uv python find 3.9' found no Python 3.9 — run 'uv python install 3.9' once on a terminal" >&2
+            exit 1
+          fi
+        fi ;;
+    esac
+  fi
+fi
+
+if [ -z "$py" ]; then
+  if [ "$MODE" = "hook" ]; then
+    # exit 0 keeps the session safe; the reason goes to STDOUT (a hook's stdout with exit 0
+    # is displayed), once per session — so the floor probe classifies WORKS, not SILENT
+    MARKKEY="python-$(printf '%s' "$ENTRY" | tr / -)"
+    MARK="${TMPDIR:-/tmp}/door-once-${DOOR_SESSION:-$PPID}/$MARKKEY"
+    if [ ! -e "$MARK" ]; then
+      mkdir -p "$(dirname "$MARK")" 2>/dev/null
+      : > "$MARK" 2>/dev/null
+      printf '%s\n' "$reason"
+    fi
+    exit 0
+  fi
+  printf '%s\n' "$reason" >&2
+  exit 1
+fi
+
+door_exec "$(dirname "$py")" "$py" "$ENTRY" "$@"

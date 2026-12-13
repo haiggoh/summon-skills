@@ -60,14 +60,24 @@ COPY_FILES = [
     "rules/routes.json",
     "scripts/summon-skills.py",
     "skills/summon-skills/SKILL.md",
+    "scripts/ss-door",
+    "lib/door/door.sh",
+    "lib/door/door-uv.sh",
+    "lib/door/needs",
+    "lib/door/door-kit.json",
 ]
-HOST_TO_PORTABLE = {"scripts/summon-skills.py": "bin/summon-skills.py"}
+HOST_TO_PORTABLE = {
+    "scripts/summon-skills.py": "bin/summon-skills.py",
+    "scripts/ss-door": "bin/ss-door",
+}
 TRANSFORMS = {
     "hooks/hooks.json": [
         ("${CLAUDE_PLUGIN_ROOT}/bin/summon-skills.py", "${CLAUDE_PLUGIN_ROOT}/scripts/summon-skills.py"),
+        ("${CLAUDE_PLUGIN_ROOT}/bin/ss-door", "${CLAUDE_PLUGIN_ROOT}/scripts/ss-door"),
     ],
     "skills/summon-skills/SKILL.md": [
         ("${CLAUDE_PLUGIN_ROOT}/bin/summon-skills.py", "${CLAUDE_PLUGIN_ROOT}/scripts/summon-skills.py"),
+        ("${CLAUDE_PLUGIN_ROOT}/bin/ss-door", "${CLAUDE_PLUGIN_ROOT}/scripts/ss-door"),
     ],
 }
 
@@ -97,6 +107,28 @@ COMPONENTS = [
      "surfaces": {"chat": False, "cowork": True, "code": True},
      "notes": "the 62-route matching table the CLI loads from ROOT/rules/routes.json; "
               "SUMMON_SKILLS_ROUTES override stays available"},
+    {"path": "scripts/ss-door", "kind": "script",
+     "adaptation_class": "mechanical", "evidence_level": "source-inspected",
+     "surfaces": {"chat": False, "cowork": True, "code": True},
+     "notes": "the door wrapper (lib/door kit): hooks route through it with --hook; on a Mac "
+              "without Python it prints ONE reason and exits 0 instead of crashing the hook"},
+    {"path": "lib/door/door.sh", "kind": "script",
+     "adaptation_class": "native-unchanged", "evidence_level": "source-inspected",
+     "surfaces": {"chat": False, "cowork": True, "code": True},
+     "notes": "vendored door kit (run-to-completion); checksums pinned in door-kit.json, "
+              "drift-gated by door-kit check"},
+    {"path": "lib/door/door-uv.sh", "kind": "script",
+     "adaptation_class": "native-unchanged", "evidence_level": "source-inspected",
+     "surfaces": {"chat": False, "cowork": True, "code": True},
+     "notes": "vendored door kit (run-to-completion): private pinned uv for the interactive route"},
+    {"path": "lib/door/needs", "kind": "data",
+     "adaptation_class": "native-unchanged", "evidence_level": "source-inspected",
+     "surfaces": {"chat": False, "cowork": True, "code": True},
+     "notes": "vendored door kit declarative dependency table"},
+    {"path": "lib/door/door-kit.json", "kind": "data",
+     "adaptation_class": "native-unchanged", "evidence_level": "source-inspected",
+     "surfaces": {"chat": False, "cowork": True, "code": True},
+     "notes": "vendored kit manifest: sha256 of every kit file"},
 ]
 
 

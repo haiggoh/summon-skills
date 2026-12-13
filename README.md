@@ -72,12 +72,32 @@ Through the haiggoh marketplace (get-haiggoh), or:
 /plugin install summon-skills@haiggoh
 ```
 
-Requires `python3` (3.9+) on PATH. There are no other dependencies.
+Needs Python ≥ 3.9 — see [Requirements and floor](#requirements-and-floor). There are no other
+dependencies.
+
+## Requirements and floor
+
+Base floor = an untouched Mac: `/bin/sh`, `/bin/bash` 3.2, **no** Command Line Tools
+(`/usr/bin/python3` is then only Apple's installer shim, which is never executed), no Homebrew.
+Every entry point is a *door* routed through `bin/ss-door` (vendored `lib/door/`, drift-gated by
+`door-kit check`):
+
+| door | base-floor verdict | root-free route |
+|---|---|---|
+| the four hook events (`hooks/hooks.json` → `ss-door --hook` → `bin/summon-skills.py`) | WORKS — one reason on stdout, once per session, exit 0 | Command Line Tools (`xcode-select --install`), or a private uv-fetched Python (~20 MB, offered once on a TTY by the CLI door) |
+| CLI (`bin/ss-door bin/summon-skills.py --help`, `match`, `doctor`, `unrouted`, `map`) | REASON on stderr, exit 1 (on a TTY: offers the private-Python fetch once) | same |
+
+Full compatibility at the floor: **partial** — every door works or prints one reason naming the
+root-free route; a non-interactive door (a hook) never downloads anything. With the Command Line
+Tools or a private Python present everything works. `tests/test_doors.sh` asserts WORKS/REASON for
+every door at the base floor (`floor-sandbox.sh macos --probe`); `tests/test_hooks_door.py` runs the
+exact hook command under a no-CLT spawner PATH. Floors declared in `rtc-ship.json`: `python_floor`
+3.9, `shell_floor` 3.2.
 
 ## CLI
 
 ```
-python3 "${CLAUDE_PLUGIN_ROOT}/bin/summon-skills.py" --help
+sh "${CLAUDE_PLUGIN_ROOT}/bin/ss-door" "${CLAUDE_PLUGIN_ROOT}/bin/summon-skills.py" --help
   match TEXT    preview suggestions for a prompt
   doctor        route errors, missing route skills, LSP status, timing
   unrouted      installed skills no route mentions

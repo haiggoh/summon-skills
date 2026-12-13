@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.5.0] — 2026-12-13
+
+### Changed — every entry point is now a door: on a Mac without Python ≥ 3.9 the hooks print ONE reason per session instead of crashing.
+
+- All four hook events route through the new `bin/ss-door` (vendored `lib/door/` kit, drift-gated by `door-kit check`): with no Python ≥ 3.9 the hook prints one reason naming the root-free route (Command Line Tools via `xcode-select --install`, or a private uv-fetched Python) on stdout and exits 0, so the session never breaks; the hook never downloads or installs anything itself. With Python present the behaviour is unchanged.
+- The CLI (README + SKILL.md) documents the same door: without Python it prints the reason on stderr, exit 1; on a TTY it offers the private-Python fetch once per session.
+- Floors declared in `rtc-ship.json`: `python_floor` 3.9, `shell_floor` 3.2 — asserted by new `tests/test_doors.sh` (every door probed WORKS/REASON at the base floor via `floor-sandbox.sh macos --probe`) and `tests/test_hooks_door.py` (the exact hook command under a no-CLT spawner PATH; a stub `curl` fails the test if the door ever downloads). RED first: the old `python3 …` routing probed CRASH (`python3: command not found`) at the base floor.
+- The portable package carries the door and kit (`scripts/ss-door`, `lib/door/`), same `bin/` → `scripts/` transforms as the entry.
+- README gains `## Requirements and floor` (doors, base-floor verdicts, root-free routes; full compatibility at the floor: partial).
+
 ## [0.4.2] — 2026-11-30
 
 ### Fixed — no suggestions on background-task notifications, and no reminder over a decline the hook cannot see yet.
