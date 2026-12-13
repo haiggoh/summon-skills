@@ -124,7 +124,7 @@
     }
   ],
   "files": {
-    ".claude-plugin/plugin.json": "fd7eeb475087df7feb6b6b6bef33e6c9657a0652d81a0873c52209bf72112990",
+    ".claude-plugin/plugin.json": "073bf19929d77c4908ef2da4825024e9a7b0713e2fb1b241a37eb840f083d288",
     "hooks/hooks.json": "4f33173b2b8bb5672b03d99850fe7ad9aa914e3ef0e462ef88cdfe431181cc59",
     "lib/door/door-kit.json": "4e28199634a56e7126c87314324133dcf601b3ccb58949e4977ee6c5d5dc1bce",
     "lib/door/door-uv.sh": "39f650fd9615b1312ce767b657d6d80596d89dca4919b109967918e47551eeb9",
@@ -136,7 +136,7 @@
     "skills/summon-skills/SKILL.md": "d3c777228a074d26ed051be383b637fe3d702b77ecb0f32dcca75b0633f2fd07"
   },
   "schema": "haiggoh-portable-build/1",
-  "source_commit": "bfb86bcceb5c70751b6603952f1bee37785f25f8",
+  "source_commit": "0961d5a8c54a0e8cd1687fc6cdfd26dd7bbd8e7b",
   "source_repo": "haiggoh/summon-skills",
   "transform_version": "1"
 }

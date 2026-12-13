@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.1] — 2026-12-13 — door-kit shim no longer loops on itself
+
+### Fixed
+- **`bin/door-kit` can no longer exec itself.** The shim ended in a bare `exec door-kit "$@"`. When it, or another plugin's identical shim, came first on PATH, it re-exec'd itself forever, and a ship's `door-kit check` gate hung with no output (2026-12-13: a lasting-plans ship sat 17 min in that gate). It is now a verbatim copy of run-to-completion's `install/door-kit-shim.sh` (1.16.1; byte-identical, cmp-verified). That shim skips its own directory and every `door-kit` on PATH carrying the `shim to the door-kit tool` marker, execs the first real tool, and exits 127 with one line when only shims are found.
+- Verified in this repo: with two old-style shims first on PATH the new shim still reaches the real tool (rc 0, under 1 s) and `bin/door-kit check .` passes in 0.24 s; the old shim under the same PATH still hangs (timeout rc 124); a shims-only PATH exits 127 immediately.
+
 ## [0.5.0] — 2026-12-13
 
 ### Changed — every entry point is now a door: on a Mac without Python ≥ 3.9 the hooks print ONE reason per session instead of crashing.
